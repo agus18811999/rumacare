@@ -1766,6 +1766,14 @@ body.rc-map-lock{overflow:hidden}
 #appDialog .rc-terms-reference{border:1px solid #e7cad1;border-radius:15px;padding:15px;background:linear-gradient(135deg,#fff5e6,#fce6ed)}
 #appDialog .rc-terms-reference ul{padding-left:18px;margin:9px 0 0;font-size:13px;line-height:1.65}#appDialog .rc-terms-reference a{color:#a82450;text-decoration:underline}
 @media(max-width:480px){#appDialog .rc-detail-longcopy,#appDialog .rc-terms-intro p,#appDialog .rc-terms-clause p,#appDialog .rc-terms-reference p{font-size:13px;line-height:1.7}#appDialog .rc-terms-clause{grid-template-columns:29px minmax(0,1fr);padding:12px 10px;gap:8px}#appDialog .rc-terms-intro{padding:13px 10px;gap:9px}#appDialog .rc-terms-clause h3{font-size:14px}#appDialog .rc-terms-mark{flex-basis:34px;height:34px}}
+
+#cakupan .rc-location-workspace.has-profile{align-items:stretch}
+@media(min-width:901px){
+ #cakupan .rc-location-workspace.has-profile .rc-geo-panel{min-height:0;box-sizing:border-box;overflow:hidden}
+ #cakupan .rc-location-workspace.has-profile .rc-results{flex:1 1 0;min-height:100px;max-height:none;overflow-y:auto;align-content:start;scrollbar-width:thin}
+ #cakupan .rc-location-workspace.has-profile .rc-pagination{margin-top:auto;flex-shrink:0}
+}
+@media(max-width:900px){#cakupan .rc-location-workspace.has-profile .rc-geo-panel{height:auto!important}#cakupan .rc-location-workspace.has-profile .rc-results{max-height:420px}}
 </style></head>
 <body>
 <a href="#beranda" class="skip">Lewati navigasi</a>
@@ -2162,7 +2170,7 @@ function connectReveal(){if(!('IntersectionObserver'in window)||matchMedia('(pre
 function perf(){if(!config().DEBUG_PERFORMANCE)return;const n=performance.getEntriesByType('navigation')[0];console.info('RumaCare performance',{domReadyMs:Math.round(n?.domContentLoadedEventEnd||0),loadMs:Math.round(n?.loadEventEnd||0),transferBytes:n?.transferSize||0});if('PerformanceObserver'in window){try{new PerformanceObserver(list=>{for(const entry of list.getEntries())console.info('RumaCare LCP',Math.round(entry.startTime)+' ms');}).observe({type:'largest-contentful-paint',buffered:true});}catch{}}}
 // Map.js component: Leaflet 1.9.4; region / viewport data is fetched, never embedded.
 const RC_LEVELS=['','Provinsi','Kabupaten / kota','Kecamatan','Desa / kelurahan'];
-const RC_PAGE_SIZE=8;
+const RC_PAGE_SIZE=5,RC_EXPANDED_PAGE_SIZE=24;
 let rcGeo={ready:false,loading:null,meta:null,active:false,matches:[],page:0,pages:0,total:0,selected:null,map:null,tile:null,tileGood:false,tileErrors:0,markers:null,pin:null,queryKey:'',searchTimer:null,viewTimer:null,searchSeq:0,viewSeq:0,initialized:false,fullscreen:false};
 const rcNum=n=>Number(n).toLocaleString('id-ID');
 const rcBare=s=>normalize(s).replace(/^(?:provinsi|kabupaten|kab\.?|kota administrasi|kota|kecamatan|kec\.?|kelurahan|kel\.?|desa)\s+/,'').replace(/[^a-z0-9]+/g,' ').trim();
@@ -2263,10 +2271,10 @@ async function rcRunSearch(reset=false,force=false){
  rcGeo.queryKey=key;const sequence=++rcGeo.searchSeq;
  rcSkeleton();rcRenderOfficial();
  try{
-  const data=await rcGet('regionSearch',{q,province,level,page:rcGeo.page,limit:RC_PAGE_SIZE},force?0:120000);
+  const pageSize=rcGeo.selected?RC_EXPANDED_PAGE_SIZE:RC_PAGE_SIZE;const data=await rcGet('regionSearch',{q,province,level,page:rcGeo.page,limit:pageSize},force?0:120000);
   if(sequence!==rcGeo.searchSeq)return;
   if(!Array.isArray(data.items)||!Number.isFinite(data.total)||!Number.isFinite(data.pages))throw new Error('Format hasil pencarian tidak valid.');
-  rcGeo.matches=data.items.slice(0,RC_PAGE_SIZE).map(rcValidRecord).filter(Boolean);
+  rcGeo.matches=data.items.slice(0,pageSize).map(rcValidRecord).filter(Boolean);
   rcGeo.total=data.total;rcGeo.page=data.page;rcGeo.pages=data.pages;
   rcRenderPage();rcSetCitySuggestions();
  }catch(err){if(sequence===rcGeo.searchSeq)rcError(err.message);}
@@ -2421,23 +2429,41 @@ function rcAreaProfile(r){
  for(const ch of String(r.code||r.name))h=Math.imul(h^ch.charCodeAt(0),16777619)>>>0;
  const first=RC_FIRST[h%RC_FIRST.length],middle=RC_MIDDLE[(h>>>5)%RC_MIDDLE.length],last=RC_LAST[(h>>>10)%RC_LAST.length];
  const location=[r.name,...(r.parents||[]).slice().reverse().map(p=>p.name)].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', ');
- const province=String(r.code||'').slice(0,2),zone=['71','72','73','74','75','76','51','52','53','64','65','63'].includes(province)?'WITA':['81','82','91','92','93','94','95','96'].includes(province)?'WIT':'WIB';
+ const hierarchy=new Map((r.parents||[]).map(x=>[String(x.code).split('.').length,x.name]));hierarchy.set(r.level,r.name);const street='Jalan Ilustrasi RumaCare No. '+(1+(h%98)),rt=String(1+((h>>>6)%18)).padStart(3,'0'),rw=String(1+((h>>>12)%12)).padStart(3,'0');const address=[street,'RT '+rt+' / RW '+rw,'Desa/Kelurahan '+(hierarchy.get(4)||'belum dipilih'),'Kecamatan '+(hierarchy.get(3)||'belum dipilih'),hierarchy.get(2)||'Kabupaten/Kota belum dipilih',hierarchy.get(1)||'Provinsi belum dipilih','Indonesia'].join(', ');const province=String(r.code||'').slice(0,2),zone=['71','72','73','74','75','76','51','52','53','64','65','63'].includes(province)?'WITA':['81','82','91','92','93','94','95','96'].includes(province)?'WIT':'WIB';
  const [open,close]=RC_HOURS[(h>>>15)%RC_HOURS.length];
  const focus=['pengajuan kebersihan rumah, laundry, dan bantuan dapur','perawatan rumah, servis perangkat, dan organisasi rumah','kebutuhan rumah tangga, perawatan hewan, dan pemeliharaan lingkungan','pengajuan pengasuhan, bantuan rumah tangga, dan perawatan diri','kebutuhan rumah, pindahan kecil, dan bantuan digital'][((h>>>18)%5)];
- return {unit:'RumaCare '+r.name,owner:[first,middle,last].join(' '),address:location||r.name,location:location||r.name,coordinates:r.coords?(''+r.coords[0].toFixed(5)+', '+r.coords[1].toFixed(5)+(r.approx?' · pusat kabupaten/kota':' · titik referensi')):'Koordinat belum tersedia',description:'Titik pengajuan RumaCare untuk '+r.name+'. Profil contoh ini menggambarkan koordinasi '+focus+', dengan penjadwalan dan penyedia yang disesuaikan dengan kebutuhan pengguna.',open,close,zone,id:'RC-'+String(r.code||'').replace(/[^0-9a-z.]/gi,'')};
+ return {unit:'RumaCare '+r.name,owner:[first,middle,last].join(' '),address,location:location||r.name,coordinates:r.coords?(''+r.coords[0].toFixed(5)+', '+r.coords[1].toFixed(5)+(r.approx?' · pusat kabupaten/kota':' · titik referensi')):'Koordinat belum tersedia',description:'Titik pengajuan RumaCare untuk '+r.name+'. Profil contoh ini menggambarkan koordinasi '+focus+', dengan penjadwalan dan penyedia yang disesuaikan dengan kebutuhan pengguna.',open,close,zone,id:'RC-'+String(r.code||'').replace(/[^0-9a-z.]/gi,'')};
 }
 function rcProfileHTML(r){
  const p=rcAreaProfile(r);
- return '<div class="rc-area-profile"><div class="rc-profile-head"><div><span class="rc-profile-eyebrow">Contoh profil unit layanan</span><h5>'+esc(p.unit)+'</h5></div><span class="rc-profile-id">'+esc(p.id)+'</span></div><dl class="rc-profile-grid"><div><dt>Nama pengelola contoh</dt><dd>'+esc(p.owner)+'</dd></div><div><dt>Jam operasional contoh</dt><dd>'+esc(p.open+' – '+p.close+' '+p.zone)+'</dd></div><div class="rc-profile-full"><dt>Alamat administratif</dt><dd>'+esc(p.address)+'</dd></div><div class="rc-profile-full"><dt>Lokasi peta</dt><dd>'+esc(p.coordinates)+'</dd></div><div class="rc-profile-full"><dt>Deskripsi</dt><dd>'+esc(p.description)+'</dd></div></dl><small class="rc-profile-note">Nama dan jam merupakan data simulasi; alamat adalah wilayah administratif, bukan kantor atau alamat rumah mitra.</small></div>';
+ return '<div class="rc-area-profile"><div class="rc-profile-head"><div><span class="rc-profile-eyebrow">Contoh profil unit layanan</span><h5>'+esc(p.unit)+'</h5></div><span class="rc-profile-id">'+esc(p.id)+'</span></div><dl class="rc-profile-grid"><div><dt>Nama pengelola contoh</dt><dd>'+esc(p.owner)+'</dd></div><div><dt>Jam operasional contoh</dt><dd>'+esc(p.open+' – '+p.close+' '+p.zone)+'</dd></div><div class="rc-profile-full"><dt>Contoh alamat lengkap</dt><dd>'+esc(p.address)+'</dd></div><div class="rc-profile-full"><dt>Lokasi peta</dt><dd>'+esc(p.coordinates)+'</dd></div><div class="rc-profile-full"><dt>Deskripsi</dt><dd>'+esc(p.description)+'</dd></div></dl><small class="rc-profile-note">Nama pengelola, jalan, nomor, RT/RW, dan jam merupakan contoh simulasi; unsur administratif yang tersedia bersumber dari direktori wilayah. Bukan alamat kantor atau rumah mitra.</small></div>';
+}
+function rcFitPanels(){
+ const workspace=$('#cakupan .rc-location-workspace'),left=workspace?.querySelector('.rc-geo-panel'),right=workspace?.querySelector('.rc-map-panel');
+ if(!left||!right)return;
+ const desktop=matchMedia('(min-width:901px)').matches,expanded=!!rcGeo.selected;
+ workspace.classList.toggle('has-profile',expanded);
+ const height=expanded&&desktop?Math.ceil(right.getBoundingClientRect().height):0;
+ const next=height?height+'px':'';
+ if(left.style.height!==next)left.style.height=next;
+}
+function rcClearSelection(){
+ rcGeo.selected=null;rcGeo.page=0;state.city='';state.area='';$('#heroCity').value='';
+ if(rcGeo.pin){rcGeo.pin.remove();rcGeo.pin=null;}if(rcGlobeSelected){rcGlobeSelected.remove();rcGlobeSelected=null;}
+ const root=$('#rcSelected');root.innerHTML='<div class="rc-selected-top"><h4>Pilih lokasi yang diinginkan</h4><span class="rc-tag">Belum dipilih</span></div><p>Pilih lokasi untuk mengajukan layanan RumaCare. Ketersediaan mitra dan jadwal dikonfirmasi setelah pengajuan.</p><div class="rc-selected-actions"><button class="btn btn-primary" type="button" data-open="booking">Ajukan layanan</button><button class="btn btn-outline" type="button" data-open="contact">Tanyakan area</button></div>';
+ rcFitPanels();
 }
 function rcSelectRegion(r,move=true){
+ const firstSelect=!rcGeo.selected;
  rcGeo.selected=r;
+ if(firstSelect){rcGeo.page=Math.floor(rcGeo.page*RC_PAGE_SIZE/RC_EXPANDED_PAGE_SIZE);rcRunSearch();}
+
  const st=rcStatus(r),root=$('#rcSelected'),city=r.city||'',area=r.level===4&&!r.official?[r.name,r.parents?.find(p=>p.code.split('.').length===3)?.name].filter(Boolean).join(', ').slice(0,120):r.area||'';
  state.city=city;state.area=area;$('#heroCity').value=city||r.name;
  const note=st?.notes||(st?'Status dari katalog; penyedia dan jadwal tetap perlu dikonfirmasi.':'Pilih lokasi yang tercatat dalam direktori untuk pengajuan.');
  root.innerHTML=`<div class="rc-selected-top"><h4>${esc(r.name)}</h4><span class="rc-tag ${rcStatusClass(st)}">${esc(rcStatusText(st))}</span></div><p>${esc([r.official?city:RC_LEVELS[r.level],r.official?'':rcBreadcrumb(r),r.official?'':r.code].filter(Boolean).join(' · '))}</p><p>${esc(note)}</p>${rcProfileHTML(r)}<div class="rc-selected-actions"><button class="btn btn-primary" type="button" data-open="booking">Ajukan layanan ${icon('arrow')}</button><button class="btn btn-outline" type="button" data-open="contact" data-rc-location-contact>Tanyakan area</button></div>`;
  for(const el of $$('[data-rc-code]',$('#cakupan')))el.setAttribute('aria-pressed',String(el.dataset.rcCode===r.code));
- rcSetCitySuggestions();if(rcMapMode==='globe')rcGlobeSelect(r,move);else rcMapSelection(r,move);
+ rcSetCitySuggestions();if(rcMapMode==='globe')rcGlobeSelect(r,move);else rcMapSelection(r,move);rcFitPanels();
 }
 function rcMapFullscreen(){
  const canvas=$('#rcMapFrame'),button=$('#rcFullscreen');
@@ -2460,7 +2486,7 @@ function rcConnectCoverage(){
  $('#coverageSearch').addEventListener('focus',()=>{if(!rcGeo.active||!rcGeo.ready)rcLoadRegions();});
  for(const id of ['rcProvince','rcRegionLevel'])$('#'+id).addEventListener('change',()=>{rcGeo.searchSeq++;rcGeo.ready?rcRunSearch(true):rcLoadRegions();rcQueueViewport();});
  $$('.rc-chip[data-rc-quick]').forEach(btn=>btn.addEventListener('click',()=>{$('#coverageSearch').value=btn.dataset.rcQuick;$('#rcProvince').value='';$('#rcRegionLevel').value='';rcGeo.searchSeq++;rcGeo.ready?rcRunSearch(true):rcLoadRegions();rcQueueViewport();}));
- $('#rcSearchClear').addEventListener('click',()=>{$('#coverageSearch').value='';$('#rcProvince').value='';$('#rcRegionLevel').value='';rcGeo.searchSeq++;rcGeo.ready?rcRunSearch(true):rcLoadRegions();rcQueueViewport();});
+ $('#rcSearchClear').addEventListener('click',()=>{rcClearSelection();$('#coverageSearch').value='';$('#rcProvince').value='';$('#rcRegionLevel').value='';rcGeo.searchSeq++;rcGeo.ready?rcRunSearch(true):rcLoadRegions();rcQueueViewport();});
  $('#cakupan').addEventListener('click',event=>{const btn=event.target.closest('[data-rc-code]');if(!btn)return;const r=[...rcGeo.matches,...(rcGeo.officialMatches||[])].find(x=>x.code===btn.dataset.rcCode);if(r)rcSelectRegion(r);});
  for(const [id,delta] of [['rcAreaPrev',-1],['rcAreaNext',1]])$('#'+id).addEventListener('click',()=>{rcGeo.page=Math.max(0,Math.min(rcGeo.pages-1,rcGeo.page+delta));rcRunSearch();$('#coverageList').scrollTop=0;});
  $('#rcMapReset').addEventListener('click',()=>{rcInitMap();rcStopSpin();if(rcMapMode==='globe')rcGlobeMap?.flyTo({center:[118,-2],zoom:4});else rcGeo.map?.fitBounds([[-11.3,94],[6.6,141.5]],{padding:[14,14],animate:false});});
@@ -2470,6 +2496,7 @@ function rcConnectCoverage(){
  $('#rcTileRetry').addEventListener('click',rcMapTile);
  $('#rcSelected').addEventListener('click',event=>{if(event.target.closest('[data-rc-location-contact]'))state.locationContact=rcGeo.selected?.name||'';});
  rcMapFullscreen();
+ if('ResizeObserver'in window){const panelObserver=new ResizeObserver(rcFitPanels);panelObserver.observe($('#cakupan .rc-map-panel'));}window.addEventListener('resize',rcFitPanels,{passive:true});
  if('IntersectionObserver'in window){const io=new IntersectionObserver(entries=>{if(entries.some(x=>x.isIntersecting)){io.disconnect();rcLoadRegions();}},{rootMargin:'240px 0px'});io.observe($('#cakupan'));}else rcLoadRegions();
 }
 
